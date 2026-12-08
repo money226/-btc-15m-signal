@@ -39,4 +39,176 @@ button{background:#263750;color:white;border:0;padding:13px;border-radius:10px;w
 <h1>₿ BTC 15M SIGNAL</h1>
 
 <p class="muted">LIVE MARKET CONFIRMATION DASHBOARD</p>
-index.html
+index.htmlDOCTYPE html>
+
+<html lang="en">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<title>BTC 15M Signals</title>
+
+<style>
+
+body{background:#101522;color:white;font-family:Arial;text-align:center;padding:18px}
+
+.card{background:#1c2638;padding:18px;border-radius:14px;margin:14px auto;max-width:420px}
+
+.price{font-size:30px;font-weight:bold}
+
+.signal{font-size:38px;font-weight:bold;margin:15px}
+
+button{padding:12px 20px;border:0;border-radius:8px;font-weight:bold}
+
+.green{color:#35df91}.red{color:#ff6262}.yellow{color:#ffd45c}
+
+li{margin:10px;text-align:left}
+
+</style>
+
+</head>
+
+<body>
+
+<h1>BTC 15M SIGNALS</h1>
+
+<div class="card">
+
+<div>BTC / USDT LIVE PRICE</div>
+
+<div class="price" id="price">Loading...</div>
+
+<div id="change">--</div>
+
+</div>
+
+<div class="card">
+
+<div>15 MINUTE CALL</div>
+
+<div class="signal yellow" id="signal">WAIT</div>
+
+<div id="reason">Checking market...</div>
+
+<p>Entry: <span id="entry">--</span></p>
+
+<p>Next candle: <span id="timer">--:--</span></p>
+
+<button onclick="update()">REFRESH SIGNAL</button>
+
+</div>
+
+<div class="card">
+
+<h3>CALL HISTORY</h3>
+
+<ul id="history"><li>No calls yet</li></ul>
+
+</div>
+
+<script>
+
+let lastCall="";
+
+let history=[];
+
+let lastPrice=0;
+
+async function update(){
+
+ try{
+
+ const [p,c]=await Promise.all([
+
+ fetch("https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT").then(r=>r.json()),
+
+ fetch("https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=15m&limit=40").then(r=>r.json())
+
+ ]);
+
+ const price=Number(p.price);
+
+ document.getElementById("price").textContent="$"+price.toLocaleString("en-US",{maximumFractionDigits:2});
+
+ if(lastPrice) document.getElementById("change").textContent=(price-lastPrice>=0?"+":"")+(price-lastPrice).toFixed(2)+" since last refresh";
+
+ lastPrice=price;
+
+ const closes=c.slice(0,-1).map(x=>Number(x[4]));
+
+ const last=c[c.length-2];
+
+ const candleUp=Number(last[4])>Number(last[1]);
+
+ const ema=(arr,n)=>arr.slice(-n).reduce((a,b)=>a+b,0)/n;
+
+ const fast=ema(closes.slice(-9),9);
+
+ const slow=ema(closes.slice(-21),21);
+
+ let gains=0,losses=0;
+
+ for(let i=closes.length-14;i<closes.length;i++){
+
+ let d=closes[i]-closes[i-1];
+
+ if(d>0)gains+=d;else losses-=d;
+
+ }
+
+ const rs=losses===0?100:gains/losses;
+
+ const rsi=100-(100/(1+rs));
+
+ let call="WAIT",reason="No clear confirmation";
+
+ if(fast>slow && candleUp && rsi>=50 && rsi<=70){
+
+ call="UP";reason="EMA trend and last closed candle are bullish";
+
+ }else if(fast<slow && !candleUp && rsi>=30 && rsi<50){
+
+ call="DOWN";reason="EMA trend and last closed candle are bearish";
+
+ }
+
+ document.getElementById("signal").textContent=call;
+
+ document.getElementById("signal").className="signal "+(call==="UP"?"green":call==="DOWN"?"red":"yellow");
+
+ document.getElementById("reason").textContent=reason+" | RSI: "+rsi.toFixed(1);
+
+ document.getElementById("entry").textContent="$"+price.toLocaleString("en-US",{maximumFractionDigits:2});
+
+ if(call!=="WAIT" && call!==lastCall){
+
+ history.unshift(call+" — $"+price.toFixed(2)+" — "+new Date().toLocaleTimeString());
+
+ history=history.slice(0,10);
+
+ document.getElementById("history").innerHTML=history.map(x=>"<li>"+x+"</li>").join("");
+
+ }
+
+ lastCall=call;
+
+ }catch(e){
+
+ document.getElementById("reason").textContent="Live data unavailable. Tap refresh to try again.";
+
+ }
+
+}
+
+function clock(){
+
+ let left=900-Math.floor(Date.now()/1000)%900;
+
+ document.getElementById("timer").textContent=String(Math.floor(left/60)).padStart(2,"0")+":"+String(left%60).padStart(2,"0");
+
+}
+
+update();clock();setInterval(update,15000);setInterval(clock,1000);
